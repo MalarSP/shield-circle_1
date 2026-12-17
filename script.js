@@ -1,11 +1,29 @@
 "use strict";
 
 /**
- * Shield Circle — Canvas Initialization & Reusable Drawing Setup
+ * Shield Circle — Canvas Initialization & Futuristic Arcade Background
  */
 
 const CANVAS_WIDTH = 800;
 const CANVAS_HEIGHT = 600;
+const CORE_RADIUS = 28;
+
+/**
+ * Deterministic ambient nodes (normalized 0..1 coordinates) so the background
+ * remains visually consistent on every frame without random flicker.
+ */
+const AMBIENT_NODES = [
+  { x: 0.11, y: 0.16, radius: 1.6, color: "#38bdf8", alpha: 0.45 },
+  { x: 0.24, y: 0.11, radius: 1.2, color: "#818cf8", alpha: 0.35 },
+  { x: 0.87, y: 0.15, radius: 1.8, color: "#38bdf8", alpha: 0.5 },
+  { x: 0.76, y: 0.21, radius: 1.1, color: "#818cf8", alpha: 0.3 },
+  { x: 0.14, y: 0.84, radius: 1.7, color: "#818cf8", alpha: 0.42 },
+  { x: 0.27, y: 0.9, radius: 1.2, color: "#38bdf8", alpha: 0.35 },
+  { x: 0.88, y: 0.83, radius: 1.6, color: "#38bdf8", alpha: 0.45 },
+  { x: 0.73, y: 0.89, radius: 1.3, color: "#818cf8", alpha: 0.32 },
+  { x: 0.08, y: 0.52, radius: 1.3, color: "#38bdf8", alpha: 0.3 },
+  { x: 0.92, y: 0.48, radius: 1.4, color: "#38bdf8", alpha: 0.34 }
+];
 
 let canvas = null;
 let ctx = null;
@@ -47,43 +65,312 @@ function clearCanvas(context, width, height) {
 }
 
 /**
- * Draws the dark arcade arena background, concentric guide rings, and frame.
+ * Draws the deep dark futuristic gradient backdrop and outer vignette.
  * @param {CanvasRenderingContext2D} context
  * @param {number} width
  * @param {number} height
  */
-function drawBackground(context, width, height) {
+function drawBaseBackdrop(context, width, height) {
   const centerX = width / 2;
   const centerY = height / 2;
 
   const bgGradient = context.createRadialGradient(
     centerX,
     centerY,
-    20,
+    24,
     centerX,
     centerY,
-    width * 0.65
+    width * 0.72
   );
-  bgGradient.addColorStop(0, "#13203d");
-  bgGradient.addColorStop(0.6, "#0b1224");
-  bgGradient.addColorStop(1, "#070b17");
+  bgGradient.addColorStop(0, "#101e3b");
+  bgGradient.addColorStop(0.55, "#081022");
+  bgGradient.addColorStop(1, "#040711");
 
   context.fillStyle = bgGradient;
   context.fillRect(0, 0, width, height);
 
-  // Concentric arena guide rings
-  context.strokeStyle = "rgba(56, 189, 248, 0.14)";
-  context.lineWidth = 1.5;
-  for (const radius of [70, 140, 210]) {
+  // Soft cyan/indigo core ambient glow centered in the arena
+  const coreAura = context.createRadialGradient(
+    centerX,
+    centerY,
+    10,
+    centerX,
+    centerY,
+    240
+  );
+  coreAura.addColorStop(0, "rgba(56, 189, 248, 0.11)");
+  coreAura.addColorStop(0.55, "rgba(129, 140, 248, 0.04)");
+  coreAura.addColorStop(1, "rgba(4, 7, 17, 0)");
+
+  context.fillStyle = coreAura;
+  context.fillRect(0, 0, width, height);
+}
+
+/**
+ * Draws a centered, low-contrast futuristic grid with minor and major lines.
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} width
+ * @param {number} height
+ */
+function drawFuturisticGrid(context, width, height) {
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const minorStep = 40;
+  const majorEvery = 4;
+
+  context.save();
+  context.lineWidth = 1;
+
+  // Draw vertical grid lines symmetric around centerX
+  for (let offset = 0, index = 0; offset <= centerX; offset += minorStep, index += 1) {
+    const isMajor = index % majorEvery === 0;
+    context.strokeStyle = isMajor
+      ? "rgba(56, 189, 248, 0.085)"
+      : "rgba(56, 189, 248, 0.035)";
+
+    const positions = offset === 0 ? [centerX] : [centerX - offset, centerX + offset];
+    for (const x of positions) {
+      context.beginPath();
+      context.moveTo(x + 0.5, 0);
+      context.lineTo(x + 0.5, height);
+      context.stroke();
+    }
+  }
+
+  // Draw horizontal grid lines symmetric around centerY
+  for (let offset = 0, index = 0; offset <= centerY; offset += minorStep, index += 1) {
+    const isMajor = index % majorEvery === 0;
+    context.strokeStyle = isMajor
+      ? "rgba(56, 189, 248, 0.085)"
+      : "rgba(56, 189, 248, 0.035)";
+
+    const positions = offset === 0 ? [centerY] : [centerY - offset, centerY + offset];
+    for (const y of positions) {
+      context.beginPath();
+      context.moveTo(0, y + 0.5);
+      context.lineTo(width, y + 0.5);
+      context.stroke();
+    }
+  }
+
+  // Subtle glowing intersection markers on major grid crossings
+  const majorStep = minorStep * majorEvery;
+  context.fillStyle = "rgba(56, 189, 248, 0.22)";
+  for (let dx = -majorStep * 2; dx <= majorStep * 2; dx += majorStep) {
+    for (let dy = -majorStep; dy <= majorStep; dy += majorStep) {
+      context.beginPath();
+      context.arc(centerX + dx, centerY + dy, 1.5, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+  context.restore();
+}
+
+/**
+ * Draws subtle concentric radar rings and cardinal tick marks around the arena center.
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} width
+ * @param {number} height
+ */
+function drawArenaRings(context, width, height) {
+  const centerX = width / 2;
+  const centerY = height / 2;
+
+  context.save();
+
+  // Concentric orbital guide rings
+  const rings = [
+    { radius: 85, color: "rgba(56, 189, 248, 0.16)", lineWidth: 1.5, dashed: false },
+    { radius: 170, color: "rgba(129, 140, 248, 0.12)", lineWidth: 1.25, dashed: true },
+    { radius: 255, color: "rgba(56, 189, 248, 0.14)", lineWidth: 1.5, dashed: false }
+  ];
+
+  for (const ring of rings) {
     context.beginPath();
-    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.setLineDash(ring.dashed ? [6, 8] : []);
+    context.strokeStyle = ring.color;
+    context.lineWidth = ring.lineWidth;
+    context.arc(centerX, centerY, ring.radius, 0, Math.PI * 2);
     context.stroke();
   }
 
-  // Inner screen frame border
-  context.strokeStyle = "rgba(56, 189, 248, 0.2)";
+  // Faint glowing accent arc on the outer ring for futuristic HUD polish
+  context.setLineDash([]);
+  context.shadowColor = "rgba(56, 189, 248, 0.6)";
+  context.shadowBlur = 10;
+  context.strokeStyle = "rgba(56, 189, 248, 0.3)";
   context.lineWidth = 2;
-  context.strokeRect(16, 16, width - 32, height - 32);
+  for (const startAngle of [-Math.PI * 0.62, Math.PI * 0.38]) {
+    context.beginPath();
+    context.arc(centerX, centerY, 255, startAngle, startAngle + Math.PI * 0.24);
+    context.stroke();
+  }
+
+  // Subtle cardinal tick marks around outer ring
+  context.shadowBlur = 0;
+  context.strokeStyle = "rgba(56, 189, 248, 0.24)";
+  context.lineWidth = 1.5;
+  for (let i = 0; i < 4; i += 1) {
+    const angle = (i * Math.PI) / 2;
+    const innerR = 247;
+    const outerR = 263;
+    context.beginPath();
+    context.moveTo(centerX + Math.cos(angle) * innerR, centerY + Math.sin(angle) * innerR);
+    context.lineTo(centerX + Math.cos(angle) * outerR, centerY + Math.sin(angle) * outerR);
+    context.stroke();
+  }
+
+  context.restore();
+}
+
+/**
+ * Draws decorative glowing corner brackets framing the arena perimeter.
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} width
+ * @param {number} height
+ */
+function drawCornerBrackets(context, width, height) {
+  const inset = 18;
+  const arm = 26;
+
+  context.save();
+
+  // Subtle continuous perimeter line
+  context.strokeStyle = "rgba(56, 189, 248, 0.12)";
+  context.lineWidth = 1;
+  context.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
+
+  // Glowing corner brackets
+  context.strokeStyle = "rgba(56, 189, 248, 0.68)";
+  context.lineWidth = 2;
+  context.shadowColor = "rgba(56, 189, 248, 0.85)";
+  context.shadowBlur = 10;
+
+  const corners = [
+    { x: inset, y: inset, dx: 1, dy: 1 },
+    { x: width - inset, y: inset, dx: -1, dy: 1 },
+    { x: inset, y: height - inset, dx: 1, dy: -1 },
+    { x: width - inset, y: height - inset, dx: -1, dy: -1 }
+  ];
+
+  for (const corner of corners) {
+    context.beginPath();
+    context.moveTo(corner.x + corner.dx * arm, corner.y);
+    context.lineTo(corner.x, corner.y);
+    context.lineTo(corner.x, corner.y + corner.dy * arm);
+    context.stroke();
+  }
+
+  context.restore();
+}
+
+/**
+ * Draws subtle fixed glowing ambient nodes in the background perimeter.
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} width
+ * @param {number} height
+ */
+function drawAmbientNodes(context, width, height) {
+  context.save();
+  for (const node of AMBIENT_NODES) {
+    const x = node.x * width;
+    const y = node.y * height;
+
+    context.globalAlpha = node.alpha;
+    context.fillStyle = node.color;
+    context.shadowColor = node.color;
+    context.shadowBlur = 10;
+    context.beginPath();
+    context.arc(x, y, node.radius, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+}
+
+/**
+ * Draws the complete, consistent dark futuristic arcade background.
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} width
+ * @param {number} height
+ */
+function drawBackground(context, width, height) {
+  context.save();
+  drawBaseBackdrop(context, width, height);
+  drawFuturisticGrid(context, width, height);
+  drawAmbientNodes(context, width, height);
+  drawArenaRings(context, width, height);
+  drawCornerBrackets(context, width, height);
+  context.restore();
+}
+
+/**
+ * Draws the glowing circular central core fixed at the exact center of the canvas.
+ * Uses simple circular shapes, radial gradients, and shadow glow effects.
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} width
+ * @param {number} height
+ */
+function drawCentralCore(context, width, height) {
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const radius = CORE_RADIUS;
+
+  context.save();
+
+  // Outer energy halo gradient
+  const haloRadius = radius * 2.4;
+  const haloGradient = context.createRadialGradient(
+    centerX,
+    centerY,
+    radius * 0.4,
+    centerX,
+    centerY,
+    haloRadius
+  );
+  haloGradient.addColorStop(0, "rgba(56, 189, 248, 0.42)");
+  haloGradient.addColorStop(0.5, "rgba(56, 189, 248, 0.14)");
+  haloGradient.addColorStop(1, "rgba(56, 189, 248, 0)");
+
+  context.fillStyle = haloGradient;
+  context.beginPath();
+  context.arc(centerX, centerY, haloRadius, 0, Math.PI * 2);
+  context.fill();
+
+  // Main glowing circular core body
+  const coreGradient = context.createRadialGradient(
+    centerX - radius * 0.2,
+    centerY - radius * 0.2,
+    radius * 0.1,
+    centerX,
+    centerY,
+    radius
+  );
+  coreGradient.addColorStop(0, "#f0f9ff");
+  coreGradient.addColorStop(0.45, "#38bdf8");
+  coreGradient.addColorStop(1, "#0369a1");
+
+  context.shadowColor = "#38bdf8";
+  context.shadowBlur = 24;
+  context.fillStyle = coreGradient;
+  context.beginPath();
+  context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  context.fill();
+
+  // Crisp outer rim
+  context.shadowBlur = 12;
+  context.strokeStyle = "rgba(224, 242, 254, 0.9)";
+  context.lineWidth = 2;
+  context.stroke();
+
+  // Subtle inner energy ring
+  context.shadowBlur = 0;
+  context.strokeStyle = "rgba(255, 255, 255, 0.45)";
+  context.lineWidth = 1.25;
+  context.beginPath();
+  context.arc(centerX, centerY, radius * 0.55, 0, Math.PI * 2);
+  context.stroke();
+
+  context.restore();
 }
 
 /**
@@ -98,23 +385,10 @@ function drawGame(context = ctx, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
     return;
   }
 
-  const centerX = width / 2;
-  const centerY = height / 2;
-
   context.save();
   clearCanvas(context, width, height);
   drawBackground(context, width, height);
-
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-
-  context.fillStyle = "#f8fafc";
-  context.font = "700 32px system-ui, -apple-system, sans-serif";
-  context.fillText("SHIELD CIRCLE", centerX, centerY - 18);
-
-  context.fillStyle = "#38bdf8";
-  context.font = "500 15px system-ui, -apple-system, sans-serif";
-  context.fillText("GAME SCREEN READY", centerX, centerY + 18);
+  drawCentralCore(context, width, height);
   context.restore();
 }
 
