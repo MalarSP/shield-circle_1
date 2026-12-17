@@ -7,38 +7,118 @@
 }
 
 :root {
-  --bg-color: #0b0f19;
-  --canvas-bg: #111827;
-  --border-color: #1f2937;
-  --accent-color: #38bdf8;
-  --text-color: #f8fafc;
+  --arcade-bg: #050811;
+  --arcade-bg-glow: #0f1b35;
+  --panel-bg: rgba(13, 20, 38, 0.88);
+  --panel-border: rgba(56, 189, 248, 0.25);
+  --canvas-bg: #0a1020;
+  --canvas-border: rgba(56, 189, 248, 0.55);
+  --accent-cyan: #38bdf8;
+  --accent-indigo: #818cf8;
+  --text-primary: #f8fafc;
+  --text-muted: #94a3b8;
 }
 
 html,
 body {
+  width: 100%;
   height: 100%;
-  background-color: var(--bg-color);
-  color: var(--text-color);
+  min-height: 100vh;
+  min-height: 100dvh;
+  background-color: var(--arcade-bg);
+  color: var(--text-primary);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow: hidden;
 }
 
+body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+}
+
+/* Dark arcade backdrop with subtle radial spotlight and faint grid */
+.arcade-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.14) 0%, rgba(15, 27, 53, 0.65) 45%, var(--arcade-bg) 85%),
+    linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px;
+}
+
+/* Centered single-screen game container */
 .game-container {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.5rem, 1.5vh, 0.85rem);
+  width: min(100%, calc((100dvh - 6rem) * 4 / 3 + 2.5rem), 900px);
+  min-width: 0;
+  max-height: 100%;
+  padding: clamp(0.65rem, 1.8vw, 1.1rem);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.72),
+    0 0 36px rgba(56, 189, 248, 0.1);
+  backdrop-filter: blur(8px);
+}
+
+.game-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 0.25rem;
+}
+
+.game-title {
+  font-size: clamp(0.95rem, 2.2vw, 1.25rem);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--text-primary);
+  text-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
+}
+
+.game-badge {
+  font-size: clamp(0.65rem, 1.4vw, 0.75rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--accent-cyan);
+  padding: 0.2rem 0.55rem;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.canvas-frame {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 100%;
-  padding: 16px;
+  min-width: 0;
 }
 
+/* Responsive 4:3 game screen that fits within any viewport without scrolling */
 #game-canvas {
   display: block;
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: auto;
   aspect-ratio: 4 / 3;
   background-color: var(--canvas-bg);
-  border: 2px solid var(--border-color);
+  border: 2px solid var(--canvas-border);
   border-radius: 8px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 0 28px rgba(56, 189, 248, 0.08),
+    0 0 24px rgba(56, 189, 248, 0.16);
 }

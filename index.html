@@ -8,10 +8,19 @@
   <script src="script.js" defer></script>
 </head>
 <body>
+  <div class="arcade-backdrop" aria-hidden="true"></div>
+
   <main class="game-container">
-    <canvas id="game-canvas" width="800" height="600" aria-label="Shield Circle game canvas">
-      Your browser does not support the HTML5 Canvas element.
-    </canvas>
+    <header class="game-header">
+      <h1 class="game-title">SHIELD CIRCLE</h1>
+      <span class="game-badge">ARCADE</span>
+    </header>
+
+    <section class="canvas-frame" aria-label="Game Screen">
+      <canvas id="game-canvas" width="800" height="600" aria-label="Shield Circle game canvas">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+    </section>
   </main>
 </body>
 </html>
