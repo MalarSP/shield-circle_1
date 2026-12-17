@@ -7,6 +7,9 @@
 const CANVAS_WIDTH = 800;
 const CANVAS_HEIGHT = 600;
 const CORE_RADIUS = 28;
+const CORE_PULSE_MIN_SCALE = 0.9;
+const CORE_PULSE_MAX_SCALE = 1.0;
+const CORE_PULSE_SPEED = 2.6; // radians per second
 
 /**
  * Deterministic ambient nodes (normalized 0..1 coordinates) so the background
@@ -27,6 +30,8 @@ const AMBIENT_NODES = [
 
 let canvas = null;
 let ctx = null;
+let backgroundCanvas = null;
+let animationFrameId = null;
 
 /**
  * Finds the canvas element, sets its dimensions, and obtains the 2D context.
@@ -304,21 +309,48 @@ function drawBackground(context, width, height) {
 }
 
 /**
+ * Pre-renders the static futuristic background to an offscreen canvas once
+ * so per-frame animation remains lightweight and maintains 60fps performance.
+ * @param {number} width
+ * @param {number} height
+ * @returns {HTMLCanvasElement | null}
+ */
+function createBackgroundBuffer(width, height) {
+  const buffer = document.createElement("canvas");
+  buffer.width = width;
+  buffer.height = height;
+
+  const bufferCtx = buffer.getContext("2d");
+  if (!bufferCtx) {
+    return null;
+  }
+
+  drawBackground(bufferCtx, width, height);
+  return buffer;
+}
+
+/**
  * Draws the glowing circular central core fixed at the exact center of the canvas.
- * Uses simple circular shapes, radial gradients, and shadow glow effects.
+ * Smoothly pulses within bounded size limits using the frame timestamp.
  * @param {CanvasRenderingContext2D} context
  * @param {number} width
  * @param {number} height
+ * @param {number} [timestamp=0]
  */
-function drawCentralCore(context, width, height) {
+function drawCentralCore(context, width, height, timestamp = 0) {
   const centerX = width / 2;
   const centerY = height / 2;
-  const radius = CORE_RADIUS;
+
+  // Smooth normalized pulse wave in [0, 1]
+  const pulse = 0.5 + 0.5 * Math.sin((timestamp * 0.001) * CORE_PULSE_SPEED);
+  const scale =
+    CORE_PULSE_MIN_SCALE + (CORE_PULSE_MAX_SCALE - CORE_PULSE_MIN_SCALE) * pulse;
+  const radius = CORE_RADIUS * scale;
 
   context.save();
 
-  // Outer energy halo gradient
-  const haloRadius = radius * 2.4;
+  // Outer energy halo gradient bounded around the fixed center
+  const haloRadius = CORE_RADIUS * (2.15 + 0.35 * pulse);
   const haloGradient = context.createRadialGradient(
     centerX,
     centerY,
@@ -327,8 +359,8 @@ function drawCentralCore(context, width, height) {
     centerY,
     haloRadius
   );
-  haloGradient.addColorStop(0, "rgba(56, 189, 248, 0.42)");
-  haloGradient.addColorStop(0.5, "rgba(56, 189, 248, 0.14)");
+  haloGradient.addColorStop(0, `rgba(56, 189, 248, ${(0.34 + 0.14 * pulse).toFixed(3)})`);
+  haloGradient.addColorStop(0.5, `rgba(56, 189, 248, ${(0.1 + 0.07 * pulse).toFixed(3)})`);
   haloGradient.addColorStop(1, "rgba(56, 189, 248, 0)");
 
   context.fillStyle = haloGradient;
@@ -350,24 +382,24 @@ function drawCentralCore(context, width, height) {
   coreGradient.addColorStop(1, "#0369a1");
 
   context.shadowColor = "#38bdf8";
-  context.shadowBlur = 24;
+  context.shadowBlur = 16 + 12 * pulse;
   context.fillStyle = coreGradient;
   context.beginPath();
   context.arc(centerX, centerY, radius, 0, Math.PI * 2);
   context.fill();
 
   // Crisp outer rim
-  context.shadowBlur = 12;
-  context.strokeStyle = "rgba(224, 242, 254, 0.9)";
+  context.shadowBlur = 8 + 6 * pulse;
+  context.strokeStyle = `rgba(224, 242, 254, ${(0.8 + 0.15 * pulse).toFixed(3)})`;
   context.lineWidth = 2;
   context.stroke();
 
   // Subtle inner energy ring
   context.shadowBlur = 0;
-  context.strokeStyle = "rgba(255, 255, 255, 0.45)";
+  context.strokeStyle = `rgba(255, 255, 255, ${(0.35 + 0.25 * pulse).toFixed(3)})`;
   context.lineWidth = 1.25;
   context.beginPath();
-  context.arc(centerX, centerY, radius * 0.55, 0, Math.PI * 2);
+  context.arc(centerX, centerY, radius * (0.5 + 0.08 * pulse), 0, Math.PI * 2);
   context.stroke();
 
   context.restore();
@@ -379,21 +411,52 @@ function drawCentralCore(context, width, height) {
  * @param {CanvasRenderingContext2D | null} [context=ctx]
  * @param {number} [width=CANVAS_WIDTH]
  * @param {number} [height=CANVAS_HEIGHT]
+ * @param {number} [timestamp=0]
  */
-function drawGame(context = ctx, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
+function drawGame(
+  context = ctx,
+  width = CANVAS_WIDTH,
+  height = CANVAS_HEIGHT,
+  timestamp = 0
+) {
   if (!context) {
     return;
   }
 
   context.save();
   clearCanvas(context, width, height);
-  drawBackground(context, width, height);
-  drawCentralCore(context, width, height);
+
+  if (backgroundCanvas) {
+    context.drawImage(backgroundCanvas, 0, 0);
+  } else {
+    drawBackground(context, width, height);
+  }
+
+  drawCentralCore(context, width, height, timestamp);
   context.restore();
 }
 
 /**
- * Bootstraps the canvas and performs the initial render.
+ * Animation loop driven by requestAnimationFrame.
+ * @param {number} timestamp
+ */
+function animate(timestamp) {
+  drawGame(ctx, CANVAS_WIDTH, CANVAS_HEIGHT, timestamp);
+  animationFrameId = window.requestAnimationFrame(animate);
+}
+
+/**
+ * Starts the animation loop once without duplicating active frame requests.
+ */
+function startAnimation() {
+  if (animationFrameId !== null) {
+    return;
+  }
+  animationFrameId = window.requestAnimationFrame(animate);
+}
+
+/**
+ * Bootstraps the canvas, caches the background, and starts the animation loop.
  */
 function init() {
   const initialized = initCanvas("game-canvas", CANVAS_WIDTH, CANVAS_HEIGHT);
@@ -403,8 +466,10 @@ function init() {
 
   canvas = initialized.canvas;
   ctx = initialized.ctx;
+  backgroundCanvas = createBackgroundBuffer(canvas.width, canvas.height);
 
-  drawGame(ctx, canvas.width, canvas.height);
+  drawGame(ctx, canvas.width, canvas.height, 0);
+  startAnimation();
 }
 
 document.addEventListener("DOMContentLoaded", init);
