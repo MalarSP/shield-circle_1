@@ -10,6 +10,9 @@ const CORE_RADIUS = 28;
 const CORE_PULSE_MIN_SCALE = 0.9;
 const CORE_PULSE_MAX_SCALE = 1.0;
 const CORE_PULSE_SPEED = 2.6; // radians per second
+const SHIELD_RADIUS = 85;
+const SHIELD_ARC_SPAN = Math.PI * 0.55; // ~99 degrees protective arc
+const SHIELD_THICKNESS = 10;
 
 /**
  * Deterministic ambient nodes (normalized 0..1 coordinates) so the background
@@ -32,6 +35,13 @@ let canvas = null;
 let ctx = null;
 let backgroundCanvas = null;
 let animationFrameId = null;
+
+const shield = {
+  radius: SHIELD_RADIUS,
+  angle: -Math.PI / 2, // Centered above the core by default
+  arcSpan: SHIELD_ARC_SPAN,
+  thickness: SHIELD_THICKNESS
+};
 
 /**
  * Finds the canvas element, sets its dimensions, and obtains the 2D context.
@@ -406,6 +416,87 @@ function drawCentralCore(context, width, height, timestamp = 0) {
 }
 
 /**
+ * Draws the curved neon protective shield arc positioned around the central core.
+ * Rendered as an open defensive energy barrier rather than a ball or full circle.
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} width
+ * @param {number} height
+ */
+function drawShield(context, width, height) {
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const halfSpan = shield.arcSpan / 2;
+  const startAngle = shield.angle - halfSpan;
+  const endAngle = shield.angle + halfSpan;
+
+  context.save();
+  context.lineCap = "round";
+
+  // Soft outer neon halo around the protective arc
+  context.shadowColor = "#00f5d4";
+  context.shadowBlur = 22;
+  context.strokeStyle = "rgba(0, 245, 212, 0.28)";
+  context.lineWidth = shield.thickness + 8;
+  context.beginPath();
+  context.arc(centerX, centerY, shield.radius, startAngle, endAngle);
+  context.stroke();
+
+  // Main neon arcade shield barrier arc
+  context.shadowColor = "#00f5d4";
+  context.shadowBlur = 14;
+  context.strokeStyle = "#00f5d4";
+  context.lineWidth = shield.thickness;
+  context.beginPath();
+  context.arc(centerX, centerY, shield.radius, startAngle, endAngle);
+  context.stroke();
+
+  // Bright inner plasma spine for crisp arcade contrast
+  context.shadowBlur = 6;
+  context.shadowColor = "#ccfbf1";
+  context.strokeStyle = "#ecfeff";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.arc(centerX, centerY, shield.radius, startAngle, endAngle);
+  context.stroke();
+
+  // Subtle inner reflector arc reinforcing the curved barrier shape
+  const innerInset = 0.08;
+  context.shadowBlur = 0;
+  context.strokeStyle = "rgba(153, 246, 228, 0.55)";
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.arc(
+    centerX,
+    centerY,
+    shield.radius - shield.thickness * 0.8,
+    startAngle + innerInset,
+    endAngle - innerInset
+  );
+  context.stroke();
+
+  // Emitter end-cap ticks at both ends of the arc
+  context.lineCap = "butt";
+  context.strokeStyle = "#ccfbf1";
+  context.lineWidth = 2;
+  for (const capAngle of [startAngle, endAngle]) {
+    const innerR = shield.radius - shield.thickness * 0.75;
+    const outerR = shield.radius + shield.thickness * 0.65;
+    context.beginPath();
+    context.moveTo(
+      centerX + Math.cos(capAngle) * innerR,
+      centerY + Math.sin(capAngle) * innerR
+    );
+    context.lineTo(
+      centerX + Math.cos(capAngle) * outerR,
+      centerY + Math.sin(capAngle) * outerR
+    );
+    context.stroke();
+  }
+
+  context.restore();
+}
+
+/**
  * Reusable main drawing function for rendering a game frame.
  * Safe to call repeatedly across frames without leaking canvas state.
  * @param {CanvasRenderingContext2D | null} [context=ctx]
@@ -433,6 +524,7 @@ function drawGame(
   }
 
   drawCentralCore(context, width, height, timestamp);
+  drawShield(context, width, height);
   context.restore();
 }
 
