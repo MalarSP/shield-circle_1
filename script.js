@@ -15,6 +15,12 @@ const SHIELD_ARC_SPAN = Math.PI * 0.55; // ~99 degrees protective arc
 const SHIELD_THICKNESS = 10;
 const SHIELD_ROTATION_SPEED = 4.6; // radians per second for snappy arcade control
 const MAX_DELTA_SECONDS = 0.05; // Clamp frame delta to prevent jump after tab switch
+const PROJECTILE_RADIUS = 7;
+const PROJECTILE_MIN_SPEED = 140; // pixels per second
+const PROJECTILE_MAX_SPEED = 190; // pixels per second
+const PROJECTILE_SPAWN_INTERVAL = 1.25; // seconds between spawns
+const PROJECTILE_INITIAL_DELAY = 0.35; // quick first spawn after start
+const MAX_PROJECTILES = 30;
 
 /**
  * Deterministic ambient nodes (normalized 0..1 coordinates) so the background
@@ -62,6 +68,9 @@ const inputState = {
   rightKeys: new Set(),
   preferredDirection: 0
 };
+
+const projectiles = [];
+let projectileSpawnTimer = PROJECTILE_INITIAL_DELAY;
 
 /**
  * Finds the canvas element, sets its dimensions, and obtains the 2D context.
@@ -517,6 +526,36 @@ function drawShield(context, width, height) {
 }
 
 /**
+ * Draws all active projectiles as simple glowing neon orbs moving toward the core.
+ * @param {CanvasRenderingContext2D} context
+ */
+function drawProjectiles(context) {
+  if (projectiles.length === 0) {
+    return;
+  }
+
+  context.save();
+  context.shadowColor = "#ff4d8d";
+  context.shadowBlur = 14;
+
+  for (const projectile of projectiles) {
+    // Outer neon orb
+    context.fillStyle = "#ff4d8d";
+    context.beginPath();
+    context.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2);
+    context.fill();
+
+    // Bright inner core dot for crisp arcade contrast
+    context.fillStyle = "#fff1f2";
+    context.beginPath();
+    context.arc(projectile.x, projectile.y, projectile.radius * 0.45, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  context.restore();
+}
+
+/**
  * Reusable main drawing function for rendering a game frame.
  * Safe to call repeatedly across frames without leaking canvas state.
  * @param {CanvasRenderingContext2D | null} [context=ctx]
@@ -544,6 +583,7 @@ function drawGame(
   }
 
   drawCentralCore(context, width, height, timestamp);
+  drawProjectiles(context);
   drawShield(context, width, height);
   context.restore();
 }
@@ -769,11 +809,80 @@ function updateShield(deltaSeconds) {
 }
 
 /**
+ * Spawns a single projectile outside the canvas perimeter aimed directly at the central core.
+ * @param {number} [angle] Optional spawn angle in radians around the core.
+ */
+function spawnProjectile(angle = Math.random() * Math.PI * 2) {
+  if (projectiles.length >= MAX_PROJECTILES) {
+    return;
+  }
+
+  const centerX = CANVAS_WIDTH / 2;
+  const centerY = CANVAS_HEIGHT / 2;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+
+  // Distance along the ray to clear the canvas edges (outside the central play area)
+  const distToVerticalEdge = Math.abs(cos) > 1e-6 ? centerX / Math.abs(cos) : Infinity;
+  const distToHorizontalEdge = Math.abs(sin) > 1e-6 ? centerY / Math.abs(sin) : Infinity;
+  const spawnDistance =
+    Math.min(distToVerticalEdge, distToHorizontalEdge) + PROJECTILE_RADIUS + 12;
+
+  const speed =
+    PROJECTILE_MIN_SPEED +
+    Math.random() * (PROJECTILE_MAX_SPEED - PROJECTILE_MIN_SPEED);
+
+  projectiles.push({
+    x: centerX + cos * spawnDistance,
+    y: centerY + sin * spawnDistance,
+    vx: -cos * speed,
+    vy: -sin * speed,
+    radius: PROJECTILE_RADIUS,
+    speed
+  });
+}
+
+/**
+ * Spawns and moves active projectiles toward the central core.
+ * Removes projectiles once they reach the core boundary.
+ * @param {number} deltaSeconds
+ */
+function updateProjectiles(deltaSeconds) {
+  if (isControlsVisible) {
+    return;
+  }
+
+  projectileSpawnTimer -= deltaSeconds;
+  if (projectileSpawnTimer <= 0) {
+    spawnProjectile();
+    projectileSpawnTimer = PROJECTILE_SPAWN_INTERVAL;
+  }
+
+  const centerX = CANVAS_WIDTH / 2;
+  const centerY = CANVAS_HEIGHT / 2;
+
+  for (let i = projectiles.length - 1; i >= 0; i -= 1) {
+    const projectile = projectiles[i];
+    projectile.x += projectile.vx * deltaSeconds;
+    projectile.y += projectile.vy * deltaSeconds;
+
+    const dx = centerX - projectile.x;
+    const dy = centerY - projectile.y;
+    const distanceSq = dx * dx + dy * dy;
+
+    if (distanceSq <= CORE_RADIUS * CORE_RADIUS) {
+      projectiles.splice(i, 1);
+    }
+  }
+}
+
+/**
  * Updates dynamic game state for the current frame.
  * @param {number} deltaSeconds
  */
 function updateGame(deltaSeconds) {
   updateShield(deltaSeconds);
+  updateProjectiles(deltaSeconds);
 }
 
 /**
