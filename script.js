@@ -13,6 +13,8 @@ const CORE_PULSE_SPEED = 2.6; // radians per second
 const SHIELD_RADIUS = 85;
 const SHIELD_ARC_SPAN = Math.PI * 0.55; // ~99 degrees protective arc
 const SHIELD_THICKNESS = 10;
+const SHIELD_ROTATION_SPEED = 1.8; // radians per second
+const MAX_DELTA_SECONDS = 0.05; // Clamp frame delta to prevent jump after tab switch
 
 /**
  * Deterministic ambient nodes (normalized 0..1 coordinates) so the background
@@ -35,12 +37,14 @@ let canvas = null;
 let ctx = null;
 let backgroundCanvas = null;
 let animationFrameId = null;
+let lastFrameTimestamp = null;
 
 const shield = {
   radius: SHIELD_RADIUS,
   angle: -Math.PI / 2, // Centered above the core by default
   arcSpan: SHIELD_ARC_SPAN,
-  thickness: SHIELD_THICKNESS
+  thickness: SHIELD_THICKNESS,
+  rotationSpeed: SHIELD_ROTATION_SPEED
 };
 
 /**
@@ -529,10 +533,49 @@ function drawGame(
 }
 
 /**
+ * Normalizes an angle in radians to the [0, 2 * Math.PI) range.
+ * @param {number} angle
+ * @returns {number}
+ */
+function normalizeAngle(angle) {
+  const twoPi = Math.PI * 2;
+  return ((angle % twoPi) + twoPi) % twoPi;
+}
+
+/**
+ * Updates the shield's orbital angle along its fixed circular path around the core.
+ * @param {number} deltaSeconds
+ */
+function updateShield(deltaSeconds) {
+  shield.radius = SHIELD_RADIUS;
+  shield.angle = normalizeAngle(shield.angle + shield.rotationSpeed * deltaSeconds);
+}
+
+/**
+ * Updates dynamic game state for the current frame.
+ * @param {number} deltaSeconds
+ */
+function updateGame(deltaSeconds) {
+  updateShield(deltaSeconds);
+}
+
+/**
  * Animation loop driven by requestAnimationFrame.
+ * Computes clamped frame-rate-independent delta time for smooth rotation.
  * @param {number} timestamp
  */
 function animate(timestamp) {
+  if (lastFrameTimestamp === null) {
+    lastFrameTimestamp = timestamp;
+  }
+
+  const deltaSeconds = Math.min(
+    Math.max((timestamp - lastFrameTimestamp) * 0.001, 0),
+    MAX_DELTA_SECONDS
+  );
+  lastFrameTimestamp = timestamp;
+
+  updateGame(deltaSeconds);
   drawGame(ctx, CANVAS_WIDTH, CANVAS_HEIGHT, timestamp);
   animationFrameId = window.requestAnimationFrame(animate);
 }
@@ -544,6 +587,7 @@ function startAnimation() {
   if (animationFrameId !== null) {
     return;
   }
+  lastFrameTimestamp = null;
   animationFrameId = window.requestAnimationFrame(animate);
 }
 
