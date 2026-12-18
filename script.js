@@ -13,7 +13,7 @@ const CORE_PULSE_SPEED = 2.6; // radians per second
 const SHIELD_RADIUS = 85;
 const SHIELD_ARC_SPAN = Math.PI * 0.55; // ~99 degrees protective arc
 const SHIELD_THICKNESS = 10;
-const SHIELD_ROTATION_SPEED = 4.2; // radians per second for responsive player control
+const SHIELD_ROTATION_SPEED = 4.6; // radians per second for snappy arcade control
 const MAX_DELTA_SECONDS = 0.05; // Clamp frame delta to prevent jump after tab switch
 
 /**
@@ -38,6 +38,10 @@ let ctx = null;
 let backgroundCanvas = null;
 let animationFrameId = null;
 let lastFrameTimestamp = null;
+let controlsOverlay = null;
+let controlsToggleBtn = null;
+let startControlsBtn = null;
+let isControlsVisible = true;
 
 const shield = {
   radius: SHIELD_RADIUS,
@@ -47,9 +51,16 @@ const shield = {
   rotationSpeed: SHIELD_ROTATION_SPEED
 };
 
+/**
+ * Tracks individual pressed keys per direction so releasing one key (e.g. A)
+ * does not cancel another key for the same direction (e.g. ArrowLeft), and
+ * stores preferredDirection so simultaneous left+right presses resolve cleanly
+ * in favor of the most recently pressed direction.
+ */
 const inputState = {
-  rotateLeft: false,
-  rotateRight: false
+  leftKeys: new Set(),
+  rightKeys: new Set(),
+  preferredDirection: 0
 };
 
 /**
@@ -538,37 +549,109 @@ function drawGame(
 }
 
 /**
- * Maps a KeyboardEvent to a shield control action, if applicable.
- * Supports ArrowLeft / A (counter-clockwise) and ArrowRight / D (clockwise).
- * @param {KeyboardEvent} event
- * @returns {"rotateLeft" | "rotateRight" | null}
+ * Shows or hides the beginner control instruction overlay.
+ * Resets active movement inputs when opening so no rotation sticks.
+ * @param {boolean} visible
  */
-function getControlAction(event) {
-  const key = event.key.toLowerCase();
-  if (event.code === "ArrowLeft" || event.code === "KeyA" || key === "arrowleft" || key === "a") {
-    return "rotateLeft";
+function setControlsOverlayVisible(visible) {
+  isControlsVisible = visible;
+
+  if (controlsOverlay) {
+    controlsOverlay.hidden = !visible;
   }
-  if (event.code === "ArrowRight" || event.code === "KeyD" || key === "arrowright" || key === "d") {
-    return "rotateRight";
+  if (controlsToggleBtn) {
+    controlsToggleBtn.setAttribute("aria-expanded", String(visible));
+  }
+  if (visible) {
+    resetControls();
+  }
+}
+
+/**
+ * Maps a KeyboardEvent to its canonical rotation token and direction, ignoring modifiers
+ * only when requested (e.g. on keydown).
+ * @param {KeyboardEvent} event
+ * @param {boolean} ignoreModified
+ * @returns {{ direction: -1 | 1, token: string } | null}
+ */
+function getRotationInput(event, ignoreModified = true) {
+  if (ignoreModified && (event.ctrlKey || event.altKey || event.metaKey)) {
+    return null;
+  }
+
+  const key = event.key.toLowerCase();
+  if (event.code === "ArrowLeft" || key === "arrowleft") {
+    return { direction: -1, token: "ArrowLeft" };
+  }
+  if (event.code === "KeyA" || key === "a") {
+    return { direction: -1, token: "KeyA" };
+  }
+  if (event.code === "ArrowRight" || key === "arrowright") {
+    return { direction: 1, token: "ArrowRight" };
+  }
+  if (event.code === "KeyD" || key === "d") {
+    return { direction: 1, token: "KeyD" };
   }
   return null;
 }
 
 /**
- * Clears all active directional inputs (e.g., when the window loses focus).
+ * Resolves the active rotation direction (-1, 0, or 1) without conflicting input jitter.
+ * @returns {-1 | 0 | 1}
  */
-function resetControls() {
-  inputState.rotateLeft = false;
-  inputState.rotateRight = false;
+function getActiveDirection() {
+  const hasLeft = inputState.leftKeys.size > 0;
+  const hasRight = inputState.rightKeys.size > 0;
+
+  if (hasLeft && hasRight) {
+    return inputState.preferredDirection !== 0 ? inputState.preferredDirection : 0;
+  }
+  if (hasLeft) {
+    return -1;
+  }
+  if (hasRight) {
+    return 1;
+  }
+  return 0;
 }
 
 /**
- * Handles keydown events for immediate shield rotation input.
+ * Clears all active directional inputs (e.g., on blur, tab switch, or help screen).
+ */
+function resetControls() {
+  inputState.leftKeys.clear();
+  inputState.rightKeys.clear();
+  inputState.preferredDirection = 0;
+}
+
+/**
+ * Handles keydown events for immediate, conflict-free shield rotation and overlay shortcuts.
  * @param {KeyboardEvent} event
  */
 function handleKeyDown(event) {
-  const action = getControlAction(event);
-  if (!action) {
+  if (event.ctrlKey || event.altKey || event.metaKey) {
+    return;
+  }
+
+  const key = event.key.toLowerCase();
+
+  // Toggle help overlay with H or ?
+  if (event.code === "KeyH" || key === "h" || key === "?") {
+    if (!event.repeat) {
+      setControlsOverlayVisible(!isControlsVisible);
+    }
+    return;
+  }
+
+  // Dismiss instruction overlay with Space or Enter
+  if (isControlsVisible && (event.code === "Space" || event.code === "Enter" || key === " ")) {
+    event.preventDefault();
+    setControlsOverlayVisible(false);
+    return;
+  }
+
+  const rotation = getRotationInput(event);
+  if (!rotation) {
     return;
   }
 
@@ -576,29 +659,80 @@ function handleKeyDown(event) {
     event.preventDefault();
   }
 
-  inputState[action] = true;
+  // Pressing a rotation key while on the instruction screen starts play immediately
+  if (isControlsVisible) {
+    setControlsOverlayVisible(false);
+  }
+
+  if (rotation.direction === -1) {
+    inputState.leftKeys.add(rotation.token);
+  } else {
+    inputState.rightKeys.add(rotation.token);
+  }
+  inputState.preferredDirection = rotation.direction;
 }
 
 /**
- * Handles keyup events to stop rotation immediately when keys are released.
+ * Handles keyup events cleanly without cancelling another held key for the same direction.
  * @param {KeyboardEvent} event
  */
 function handleKeyUp(event) {
-  const action = getControlAction(event);
-  if (!action) {
+  const rotation = getRotationInput(event, false);
+  if (!rotation) {
     return;
   }
 
-  inputState[action] = false;
+  if (rotation.direction === -1) {
+    inputState.leftKeys.delete(rotation.token);
+  } else {
+    inputState.rightKeys.delete(rotation.token);
+  }
+
+  if (inputState.leftKeys.size > 0 && inputState.rightKeys.size === 0) {
+    inputState.preferredDirection = -1;
+  } else if (inputState.rightKeys.size > 0 && inputState.leftKeys.size === 0) {
+    inputState.preferredDirection = 1;
+  } else if (inputState.leftKeys.size === 0 && inputState.rightKeys.size === 0) {
+    inputState.preferredDirection = 0;
+  }
 }
 
 /**
- * Registers keyboard and window focus listeners for shield controls.
+ * Clears active inputs and resets frame timing when the page becomes hidden.
+ */
+function handleVisibilityChange() {
+  if (document.visibilityState === "hidden") {
+    resetControls();
+    lastFrameTimestamp = null;
+  }
+}
+
+/**
+ * Registers keyboard, focus, and instruction overlay listeners.
  */
 function initControls() {
+  controlsOverlay = document.getElementById("controls-overlay");
+  controlsToggleBtn = document.getElementById("controls-toggle-btn");
+  startControlsBtn = document.getElementById("start-controls-btn");
+
+  if (startControlsBtn) {
+    startControlsBtn.addEventListener("click", () => {
+      setControlsOverlayVisible(false);
+      startControlsBtn.blur();
+    });
+  }
+
+  if (controlsToggleBtn) {
+    controlsToggleBtn.addEventListener("click", () => {
+      setControlsOverlayVisible(!isControlsVisible);
+      controlsToggleBtn.blur();
+    });
+  }
+
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
   window.addEventListener("blur", resetControls);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
 }
 
 /**
@@ -617,9 +751,14 @@ function normalizeAngle(angle) {
  * @param {number} deltaSeconds
  */
 function updateShield(deltaSeconds) {
+  // Strictly lock shield onto its intended circular path around the core
   shield.radius = SHIELD_RADIUS;
 
-  const direction = (inputState.rotateRight ? 1 : 0) - (inputState.rotateLeft ? 1 : 0);
+  if (isControlsVisible) {
+    return;
+  }
+
+  const direction = getActiveDirection();
   if (direction === 0) {
     return;
   }

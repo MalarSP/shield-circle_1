@@ -13,14 +13,87 @@
   <main class="game-container">
     <header class="game-header">
       <h1 class="game-title">SHIELD CIRCLE</h1>
-      <span class="game-badge">ARCADE</span>
+      <div class="header-actions">
+        <button
+          id="controls-toggle-btn"
+          class="controls-toggle-btn"
+          type="button"
+          aria-expanded="true"
+          aria-controls="controls-overlay"
+        >
+          ? CONTROLS
+        </button>
+        <span class="game-badge">ARCADE</span>
+      </div>
     </header>
 
     <section class="canvas-frame" aria-label="Game Screen">
       <canvas id="game-canvas" width="800" height="600" aria-label="Shield Circle game canvas">
         Your browser does not support the HTML5 Canvas element.
       </canvas>
+
+      <div
+        id="controls-overlay"
+        class="controls-overlay"
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="controls-heading"
+      >
+        <div class="controls-card">
+          <p class="controls-kicker">QUICK START</p>
+          <h2 id="controls-heading" class="controls-heading">SHIELD CONTROLS</h2>
+          <p class="controls-summary">
+            Move the glowing arc around the central core along its circular orbit.
+          </p>
+
+          <div class="controls-grid">
+            <div class="control-item">
+              <div class="keycap-group" aria-hidden="true">
+                <kbd class="keycap">&larr;</kbd>
+                <span class="key-or">or</span>
+                <kbd class="keycap">A</kbd>
+              </div>
+              <span class="control-label">Rotate Left (Counter-Clockwise)</span>
+            </div>
+
+            <div class="control-item">
+              <div class="keycap-group" aria-hidden="true">
+                <kbd class="keycap">&rarr;</kbd>
+                <span class="key-or">or</span>
+                <kbd class="keycap">D</kbd>
+              </div>
+              <span class="control-label">Rotate Right (Clockwise)</span>
+            </div>
+          </div>
+
+          <button id="start-controls-btn" class="start-btn" type="button">
+            GOT IT &mdash; PLAY
+          </button>
+          <p class="controls-tip">
+            Tip: Press any rotation key, <kbd class="keycap-inline">Space</kbd>, or <kbd class="keycap-inline">Enter</kbd> to start right away.
+          </p>
+        </div>
+      </div>
     </section>
+
+    <footer class="controls-bar" aria-label="Quick control reference">
+      <span class="hint-group">
+        <kbd class="keycap-mini">&larr;</kbd>
+        <kbd class="keycap-mini">A</kbd>
+        <span>Rotate Left</span>
+      </span>
+      <span class="hint-divider" aria-hidden="true">&bull;</span>
+      <span class="hint-group">
+        <kbd class="keycap-mini">&rarr;</kbd>
+        <kbd class="keycap-mini">D</kbd>
+        <span>Rotate Right</span>
+      </span>
+      <span class="hint-divider" aria-hidden="true">&bull;</span>
+      <span class="hint-group">
+        <kbd class="keycap-mini">H</kbd>
+        <span>Help</span>
+      </span>
+    </footer>
   </main>
 </body>
 </html>
