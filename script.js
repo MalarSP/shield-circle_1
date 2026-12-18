@@ -13,7 +13,7 @@ const CORE_PULSE_SPEED = 2.6; // radians per second
 const SHIELD_RADIUS = 85;
 const SHIELD_ARC_SPAN = Math.PI * 0.55; // ~99 degrees protective arc
 const SHIELD_THICKNESS = 10;
-const SHIELD_ROTATION_SPEED = 1.8; // radians per second
+const SHIELD_ROTATION_SPEED = 4.2; // radians per second for responsive player control
 const MAX_DELTA_SECONDS = 0.05; // Clamp frame delta to prevent jump after tab switch
 
 /**
@@ -45,6 +45,11 @@ const shield = {
   arcSpan: SHIELD_ARC_SPAN,
   thickness: SHIELD_THICKNESS,
   rotationSpeed: SHIELD_ROTATION_SPEED
+};
+
+const inputState = {
+  rotateLeft: false,
+  rotateRight: false
 };
 
 /**
@@ -533,6 +538,70 @@ function drawGame(
 }
 
 /**
+ * Maps a KeyboardEvent to a shield control action, if applicable.
+ * Supports ArrowLeft / A (counter-clockwise) and ArrowRight / D (clockwise).
+ * @param {KeyboardEvent} event
+ * @returns {"rotateLeft" | "rotateRight" | null}
+ */
+function getControlAction(event) {
+  const key = event.key.toLowerCase();
+  if (event.code === "ArrowLeft" || event.code === "KeyA" || key === "arrowleft" || key === "a") {
+    return "rotateLeft";
+  }
+  if (event.code === "ArrowRight" || event.code === "KeyD" || key === "arrowright" || key === "d") {
+    return "rotateRight";
+  }
+  return null;
+}
+
+/**
+ * Clears all active directional inputs (e.g., when the window loses focus).
+ */
+function resetControls() {
+  inputState.rotateLeft = false;
+  inputState.rotateRight = false;
+}
+
+/**
+ * Handles keydown events for immediate shield rotation input.
+ * @param {KeyboardEvent} event
+ */
+function handleKeyDown(event) {
+  const action = getControlAction(event);
+  if (!action) {
+    return;
+  }
+
+  if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
+    event.preventDefault();
+  }
+
+  inputState[action] = true;
+}
+
+/**
+ * Handles keyup events to stop rotation immediately when keys are released.
+ * @param {KeyboardEvent} event
+ */
+function handleKeyUp(event) {
+  const action = getControlAction(event);
+  if (!action) {
+    return;
+  }
+
+  inputState[action] = false;
+}
+
+/**
+ * Registers keyboard and window focus listeners for shield controls.
+ */
+function initControls() {
+  window.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("keyup", handleKeyUp);
+  window.addEventListener("blur", resetControls);
+}
+
+/**
  * Normalizes an angle in radians to the [0, 2 * Math.PI) range.
  * @param {number} angle
  * @returns {number}
@@ -543,12 +612,21 @@ function normalizeAngle(angle) {
 }
 
 /**
- * Updates the shield's orbital angle along its fixed circular path around the core.
+ * Updates the shield's orbital angle along its fixed circular path around the core
+ * based on active left/right keyboard input.
  * @param {number} deltaSeconds
  */
 function updateShield(deltaSeconds) {
   shield.radius = SHIELD_RADIUS;
-  shield.angle = normalizeAngle(shield.angle + shield.rotationSpeed * deltaSeconds);
+
+  const direction = (inputState.rotateRight ? 1 : 0) - (inputState.rotateLeft ? 1 : 0);
+  if (direction === 0) {
+    return;
+  }
+
+  shield.angle = normalizeAngle(
+    shield.angle + direction * shield.rotationSpeed * deltaSeconds
+  );
 }
 
 /**
@@ -604,6 +682,7 @@ function init() {
   ctx = initialized.ctx;
   backgroundCanvas = createBackgroundBuffer(canvas.width, canvas.height);
 
+  initControls();
   drawGame(ctx, canvas.width, canvas.height, 0);
   startAnimation();
 }
