@@ -16,10 +16,11 @@ const SHIELD_THICKNESS = 10;
 const SHIELD_ROTATION_SPEED = 4.6; // radians per second for snappy arcade control
 const MAX_DELTA_SECONDS = 0.05; // Clamp frame delta to prevent jump after tab switch
 const PROJECTILE_RADIUS = 7;
-const PROJECTILE_MIN_SPEED = 140; // pixels per second
-const PROJECTILE_MAX_SPEED = 190; // pixels per second
-const PROJECTILE_SPAWN_INTERVAL = 1.25; // seconds between spawns
+const PROJECTILE_MIN_SPEED = 145; // pixels per second
+const PROJECTILE_MAX_SPEED = 195; // pixels per second
+const PROJECTILE_SPAWN_INTERVAL = 1.15; // seconds between spawns
 const PROJECTILE_INITIAL_DELAY = 0.35; // quick first spawn after start
+const PROJECTILE_SPAWN_SECTORS = 8; // evenly covers 360 degrees around the core
 const MAX_PROJECTILES = 30;
 
 /**
@@ -71,6 +72,7 @@ const inputState = {
 
 const projectiles = [];
 let projectileSpawnTimer = PROJECTILE_INITIAL_DELAY;
+let lastSpawnSector = -1;
 
 /**
  * Finds the canvas element, sets its dimensions, and obtains the 2D context.
@@ -809,10 +811,27 @@ function updateShield(deltaSeconds) {
 }
 
 /**
+ * Picks a spawn angle distributed across 360-degree radial sectors while
+ * avoiding repeating the exact same sector back-to-back.
+ * @returns {number} Angle in radians in [0, 2 * Math.PI).
+ */
+function pickSpawnAngle() {
+  let sector = Math.floor(Math.random() * PROJECTILE_SPAWN_SECTORS);
+  if (sector === lastSpawnSector) {
+    const offset = 1 + Math.floor(Math.random() * (PROJECTILE_SPAWN_SECTORS - 1));
+    sector = (sector + offset) % PROJECTILE_SPAWN_SECTORS;
+  }
+  lastSpawnSector = sector;
+
+  const sectorSize = (Math.PI * 2) / PROJECTILE_SPAWN_SECTORS;
+  return sector * sectorSize + Math.random() * sectorSize;
+}
+
+/**
  * Spawns a single projectile outside the canvas perimeter aimed directly at the central core.
  * @param {number} [angle] Optional spawn angle in radians around the core.
  */
-function spawnProjectile(angle = Math.random() * Math.PI * 2) {
+function spawnProjectile(angle = pickSpawnAngle()) {
   if (projectiles.length >= MAX_PROJECTILES) {
     return;
   }
@@ -843,7 +862,7 @@ function spawnProjectile(angle = Math.random() * Math.PI * 2) {
 }
 
 /**
- * Spawns and moves active projectiles toward the central core.
+ * Spawns and moves active projectiles smoothly toward the central core.
  * Removes projectiles once they reach the core boundary.
  * @param {number} deltaSeconds
  */
@@ -855,7 +874,10 @@ function updateProjectiles(deltaSeconds) {
   projectileSpawnTimer -= deltaSeconds;
   if (projectileSpawnTimer <= 0) {
     spawnProjectile();
-    projectileSpawnTimer = PROJECTILE_SPAWN_INTERVAL;
+    projectileSpawnTimer += PROJECTILE_SPAWN_INTERVAL;
+    if (projectileSpawnTimer < 0) {
+      projectileSpawnTimer = PROJECTILE_SPAWN_INTERVAL;
+    }
   }
 
   const centerX = CANVAS_WIDTH / 2;
@@ -868,9 +890,9 @@ function updateProjectiles(deltaSeconds) {
 
     const dx = centerX - projectile.x;
     const dy = centerY - projectile.y;
-    const distanceSq = dx * dx + dy * dy;
+    const hitRadius = CORE_RADIUS + projectile.radius;
 
-    if (distanceSq <= CORE_RADIUS * CORE_RADIUS) {
+    if (dx * dx + dy * dy <= hitRadius * hitRadius) {
       projectiles.splice(i, 1);
     }
   }
